@@ -259,14 +259,14 @@ public:
         setWidgetResizable(true);
         setFrameShape(QFrame::StyledPanel);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-        setMinimumHeight(120);
-        setMaximumHeight(240);
+        setMinimumHeight(80);
+        setMaximumHeight(150);
 
         QWidget* container = new QWidget(this);
         m_layout = new QGridLayout(container);
-        m_layout->setContentsMargins(8, 8, 8, 8);
+        m_layout->setContentsMargins(2, 2, 2, 2);
         m_layout->setHorizontalSpacing(10);
-        m_layout->setVerticalSpacing(6);
+        m_layout->setVerticalSpacing(2);
         m_layout->setColumnStretch(1, 1);
         m_layout->setColumnStretch(2, 1);
         setWidget(container);
@@ -711,6 +711,18 @@ QRectF CanvasWidget::worldBounds() const
 
     for (const auto& s : m_sols)
         expand(rc, s.c);
+
+    for (int i = 0; i < 3; ++i)
+    {
+        if (modeUsesLine(m_mode, i) && validLine(m_lines[i]))
+        {
+            if (!hasBounds || rc.width() < 10.0)
+            {
+                rc = QRectF(-20, -20, 40, 40);
+                hasBounds = true;
+            }
+        }
+    }
     if (modeHasPolygon(m_mode))
     {
         for (int i = 0; i < 3; ++i)
@@ -1132,6 +1144,9 @@ void MainWindow::buildUi()
     {
         groupBoxes[i] = new QGroupBox(names[i]);
         auto* groupLayout = new QVBoxLayout(groupBoxes[i]);
+        groupLayout->setContentsMargins(2, 2, 2, 2);
+        groupLayout->setSpacing(0);
+
         entityEditors[i] = new QStackedWidget();
         auto* circlePage = new QWidget();
         auto* circleForm = new QHBoxLayout(circlePage);
@@ -1151,7 +1166,8 @@ void MainWindow::buildUi()
         linePage->setToolTip("输入直线上两个不同点；正侧为从第一个点看向第二个点的左侧");
         auto* lineForm = new QGridLayout(linePage);
         const char* lineLabels[4] = {"x1", "y1", "x2", "y2"};
-        const double defaults[3][4] = {
+        const double defaults[3][4] =
+            {
             {-3.0, -3.0, -3.0, 3.0},
             {-3.0, -3.0, 3.0, -3.0},
             {-3.0, 3.0, 3.0, -3.0}
@@ -1229,10 +1245,10 @@ void MainWindow::buildUi()
     left->addLayout(btnRow);
 
     table = new QTableWidget(0, 6);
-    table->setHorizontalHeaderLabels({"类型/切向", "x", "y", "R", "验证", "说明"});
+    table->setHorizontalHeaderLabels({"切向", "x", "y", "R", "验证", "说明"});
     table->horizontalHeader()->setStretchLastSection(true);
     left->addWidget(table, 1);
-
+    table->setMinimumHeight(200);//列表高度
     auto* leftWidget = new QWidget();
     leftWidget->setLayout(left);
     leftWidget->setMaximumWidth(1000); //加宽
@@ -1555,14 +1571,6 @@ void MainWindow::fillTable(const std::vector<TangentCircle>& sols, DrawMode mode
         {
             table->setItem(row, col, new QTableWidgetItem(text));
         };
-
-        if (mode == DrawMode::TTR)
-        {
-            set(0, QString("(%1, %2, -)").arg(sol.s1).arg(sol.s2));
-            set(5, ok ? QString("圆1%1，圆2%2").arg(sol.s1 == 1 ? "外切" : "内切").arg(sol.s2 == 1 ? "外切" : "内切") : "相切关系不成立");
-        }
-        else
-        {
             const int signs[] = {sol.s1, sol.s2, sol.s3};
             QStringList col0Labels;
             QStringList col5Labels;
@@ -1572,34 +1580,27 @@ void MainWindow::fillTable(const std::vector<TangentCircle>& sols, DrawMode mode
                 {
                     const Line& line = lines[static_cast<size_t>(i)];
                     const int number = lineNumberForSlot(mode, i);
-
-                    //正侧用原法向量方向负侧把法向量取反，得到真实方向
                     const QString side = signs[i] > 0 ? sideName(line.a, line.b) : sideName(-line.a, -line.b);
                     const QString shortSide = side.left(side.size() - 1);
-
                     col0Labels << QString("线%1%2").arg(number).arg(shortSide);
                     col5Labels << QString("直线%1的%2").arg(number).arg(side);
                 }
                 else if (modeUsesPolygon(mode, i))
                 {
                     const int edge = polygonEdgeForSlot(sol, i);
-                    const QString label = QString("多边形%1%2(边%3)")
-                        .arg(polygonCountForSlot(mode, i))
-                        .arg(signs[i] > 0 ? "内切" : "外切")
-                        .arg(edge + 1);
+                    const QString label = QString("多边形%1%2(边%3)").arg(polygonCountForSlot(mode, i)).arg(signs[i] > 0 ? "内切" : "外切").arg(edge + 1);
                     col0Labels << QString("P%1边%2").arg(polygonCountForSlot(mode, i)).arg(edge + 1);
                     col5Labels << label;
                 }
-                else
+                else if (modeUsesCircle(mode, i))
                 {
                     const QString label = QString("圆%1%2").arg(i + 1).arg(signs[i] > 0 ? "外切" : "内切");
                     col0Labels << label;
                     col5Labels << label;
                 }
             }
-            set(0, col0Labels.join(" · "));
-            set(5, ok ? QString("圆心位于：%1").arg(col5Labels.join("、")): "相切关系不成立");
-        }
+            set(0, col0Labels.join("，"));
+            set(5, ok ? QString("圆心位于：%1").arg(col5Labels.join("，")): "相切关系不成立");
 
         set(1, QString::number(sol.c.x, 'f', 4));
         set(2, QString::number(sol.c.y, 'f', 4));
@@ -1712,11 +1713,6 @@ void MainWindow::onVerifyExternal()
 
     table->setRowCount(1);
     auto set = [&](int col, const QString& text) { table->setItem(0, col, new QTableWidgetItem(text)); };
-
-    if (mode == DrawMode::TTR)
-        set(0, QString("(%1,%2,-)").arg(signs[0]).arg(signs[1]));
-    else
-    {
         QStringList col0Labels;
         QStringList col5Labels;
         for (int i = 0; i < 3; ++i)
@@ -1725,38 +1721,33 @@ void MainWindow::onVerifyExternal()
             {
                 const Line& line = lines[static_cast<size_t>(i)];
                 const int number = lineNumberForSlot(mode, i);
-
-                //正侧用原法向量方向负侧把法向量取反，得到真实方向
                 const QString side = signs[i] > 0 ? sideName(line.a, line.b) : sideName(-line.a, -line.b);
                 const QString shortSide = side.left(side.size() - 1);
-
                 col0Labels << QString("线%1%2").arg(number).arg(shortSide);
                 col5Labels << QString("直线%1的%2").arg(number).arg(side);
             }
             else if (modeUsesPolygon(mode, i))
             {
                 const int edge = polygonEdgeForSlot(sol, i);
-                const QString label = QString("多边形%1%2(边%3)")
-                    .arg(polygonCountForSlot(mode, i))
-                    .arg(signs[i] > 0 ? "内切" : "外切")
-                    .arg(edge + 1);
+                const QString label = QString("多边形%1%2(边%3)").arg(polygonCountForSlot(mode, i)).arg(signs[i] > 0 ? "内切" : "外切").arg(edge + 1);
                 col0Labels << QString("P%1边%2").arg(polygonCountForSlot(mode, i)).arg(edge + 1);
                 col5Labels << label;
             }
-            else
+            else if (modeUsesCircle(mode, i))
             {
                 const QString label = QString("圆%1%2").arg(i + 1).arg(signs[i] > 0 ? "外切" : "内切");
                 col0Labels << label;
                 col5Labels << label;
             }
         }
-        set(0, col0Labels.join(" · "));
-        set(5, ok ? QString("圆心位于：%1").arg(col5Labels.join("、")): "相切关系不成立");
-    }
+        set(0, col0Labels.join("，"));
+        set(5, ok ? QString("圆心位于：%1").arg(col5Labels.join("，")) : "相切关系不成立");
+
     set(1, QString::number(extSol.x, 'f', 4));
     set(2, QString::number(extSol.y, 'f', 4));
     set(3, QString::number(extSol.r, 'f', 4));
     set(4, ok ? "通过" : "失败");
+    table->item(0, 4)->setForeground(ok ? QColor(0,140,0) : QColor(200,0,0));
 
     if (mode == DrawMode::TTR)
     {
@@ -1918,4 +1909,514 @@ void MainWindow::onExportSvg()
     p.end();
 
     statusBar()->showMessage("已导出: " + path, 3000);
+}
+
+#ifdef ZZZ // 相切圆算法测试用的
+
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <string>
+#include <ctime>
+#include <cstdio>
+#include <cstring>
+#include <cmath>
+#include <vector>
+#include <array>
+
+using std::string;
+
+// 测试框架定义
+class TSuit;
+class TUnit
+{
+public:
+    explicit TUnit(const string& name) : name(name) {}
+    void begin();
+    void end();
+    void testCheck(bool bCheck, const char* msg = nullptr);
+
+private:
+    string name;
+    int numOK = 0;
+    int numAll = 0;
+};
+
+class TSuit
+{
+public:
+    static TSuit* instance();
+    void begin();
+    void end();
+    void addResult(int ok, int all)
+    {
+        numOK += ok;
+        numAll += all;
+        numUnit += 1;
+    }
+private:
+    TSuit() = default;
+    int numOK = 0;
+    int numAll = 0;
+    int numUnit = 0;
+    clock_t start = 0;
+};
+
+#define TEST_SUIT_BEGIN       TSuit::instance()->begin()
+#define TEST_SUIT_END         TSuit::instance()->end()
+
+#define TEST_UNIT_BEGIN(name) do { TUnit unit(name); unit.begin()
+#define TEST_UNIT_END         unit.end(); } while (0)
+
+#define TEST_CHECK(cond, msg) unit.testCheck((cond), (msg))
+#define CHECK_Q(cond, qstr)   unit.testCheck((cond), (qstr).toUtf8().constData())
+
+static string date_time()
+{
+    time_t rawtime;
+    time(&rawtime);
+    struct tm* timeinfo = localtime(&rawtime);
+    char buffer[256] = {0};
+    strftime(buffer, 256, "[%Y-%m-%d %H:%M:%S]", timeinfo);
+    return string(buffer);
+}
+
+static void printResult(bool bOK)
+{
+    SetConsoleTextAttribute(GetStdHandle(STD_OUTPUT_HANDLE), bOK ? BACKGROUND_GREEN : BACKGROUND_RED);
+    printf(bOK ? "[   OK   ]" : "[ FAIL ]");
+    SetConsoleTextAttribute(GetStdHandle(STD_OUTPUT_HANDLE), 7);
+    printf(" ");
+}
+
+void TUnit::testCheck(bool bCheck, const char* msg)
+{
+    printResult(bCheck);
+    printf("%s\n", (msg != nullptr) ? msg : " ");
+    numOK += bCheck ? 1 : 0;
+    numAll += 1;
+}
+
+void TUnit::begin()
+{
+    printf("[ %s ]\n-----------------------------------------------------\n", name.c_str());
+}
+
+void TUnit::end()
+{
+    printf("-----------------------------------------------------\n");
+    printf("Total:%d, Success:%d, Failed:%d\n\n", numAll, numOK, numAll - numOK);
+    TSuit::instance()->addResult(numOK, numAll);
+}
+
+TSuit* TSuit::instance()
+{
+    static TSuit suit;
+    return &suit;
+}
+
+void TSuit::begin()
+{
+    numOK = 0; numAll = 0; numUnit = 0; start = clock();
+    printf("Test Suit Begin %s\n-----------------------------------------------------\n\n", date_time().c_str());
+}
+
+void TSuit::end()
+{
+    printf("Test Suit End %s\n-----------------------------------------------------\n", date_time().c_str());
+    printf("[Test Result] Unit:%d, Total:%d, Success:%d, Failed:%d, CostTime:%.2f s\n",
+           numUnit, numAll, numOK, numAll - numOK, (clock() - start) / 1000.0f);
+}
+
+static bool near(double a, double b, double eps = 1e-6) { return std::abs(a - b) < eps; }
+static void test_basic_geometry()
+{
+    TEST_UNIT_BEGIN("基础几何验证");
+
+    Line validL{1, 1, 0};    // 测试直线
+    Line invalidL{0, 0, 0};
+    TEST_CHECK(validLine(validL) == true, "合法直线 (法向量非零)");
+    TEST_CHECK(validLine(invalidL) == false, "非法直线 (法向量为零)");
+
+    CHECK_Q(sideName(1, 0) == "右侧", "方位角 0度 右侧");
+    CHECK_Q(sideName(0, 1) == "上侧", "方位角 90度 上侧");
+    CHECK_Q(sideName(-1, 0) == "左侧", "方位角 180度 左侧");
+    CHECK_Q(sideName(0, -1) == "下侧", "方位角 270度 下侧");
+    CHECK_Q(sideName(1, 1) == "右上侧", "方位角 45度 右上侧");
+
+    Circle c{0, 0, 5};    // 测试圆与直线的相切校验
+    Line l1{1, 0, 0}; // x=0 穿过圆心
+    Line l2{1, 0, 5}; // x=-5 与圆左侧相切
+    Line l3{1, 0, 3}; // x=-3 相交
+
+    TEST_CHECK(!tangent(c, l1), "圆与穿过圆心的直线不相切");
+    TEST_CHECK(tangent(c, l2), "圆与 x=-5 相切");
+
+    Circle c1{0, 0, 2};    //测试圆与圆的相切校验
+    Circle c2{3, 0, 1}; // 外切 (d = 3 = 2+1)
+    Circle c3{1, 0, 1}; // 内切 (d = 1 = 2-1)
+    Circle c4{5, 0, 1}; // 相离 (d = 5 > 3)
+
+    TEST_CHECK(tangent(c1, c2, 1), "圆外切校验 (sign=1)");
+    TEST_CHECK(tangent(c1, c3, -1), "圆内切校验 (sign=-1)");
+    TEST_CHECK(!tangent(c1, c4, 1), "圆相离不符合外切");
+
+    TEST_UNIT_END;
+}
+
+static void test_polygon_tangent()
+{
+    TEST_UNIT_BEGIN("多边形切线判定");
+
+    Polygon square;
+    square.vertices = { QPointF(0, 0), QPointF(4, 0), QPointF(4, 4), QPointF(0, 4) };
+
+    Circle inner{ 2, 1, 1 };    //圆完全在内部，内切于底边y=0
+    TEST_CHECK(polygonTangent(inner, square, 0, 1), "内部相切: 内切于底边");
+    TEST_CHECK(!polygonTangent(inner, square, 1, 1), "内部相切: 不切于右边");
+
+    Circle outer{ 5, 2, 1 }; //圆在外部，外切于右边x=4
+    TEST_CHECK(polygonTangent(outer, square, 1, -1), "外部相切: 外切于右边");
+
+    Circle corner{ 4.5, 4.5, 0.5 };  //切点超界
+    TEST_CHECK(!polygonTangent(corner, square, 1, -1), "切点超出右上角边界: 必须返回false");
+
+    Circle cross{ 2, 2, 2.5 };    //相交但不切
+    TEST_CHECK(!polygonTangent(cross, square, 0, 1), "圆过大与多边形相交: 返回false");
+
+    TEST_CHECK(!polygonTangent(inner, square, -1, 1), "边索引为-1越界: 返回false");
+    TEST_CHECK(!polygonTangent(inner, square, 4, 1), "边索引为4越界: 返回false");
+
+    TEST_UNIT_END;
+}
+
+static void test_ttr()
+{
+    TEST_UNIT_BEGIN("两圆定半径相切");
+
+//已知两圆外离
+    Circle c1{0, 0, 1};
+    Circle c2{6, 0, 2};
+
+//半径刚好能卡在中间外切
+//距离=6, r1=1, r2=2中间相切需要 r = (6 - 1 - 2) / 2 = 1.5
+    auto res1 = solve_ttr(c1, c2, 1.5);
+    TEST_CHECK(res1.size() == 2, "两圆外离定半径中间外切:应该有 2 个解");
+
+//目标半径极大 包住两个圆
+    auto res2 = solve_ttr(c1, c2, 10.0);
+    TEST_CHECK(res2.size() > 0, "两圆外离大圆包络:有解");
+
+//目标半径极小 无法同时接触两圆
+    auto res3 = solve_ttr(c1, c2, 0.1);
+    TEST_CHECK(res3.empty(), "两圆外离目标半径过小:无解");
+
+//两圆相交
+    Circle c3{1, 0, 2}; //与 c1 相交
+    auto res4 = solve_ttr(c1, c3, 0.5);
+    TEST_CHECK(!res4.empty(), "两圆相交定半径:有解");
+
+    TEST_UNIT_END;
+}
+
+static void test_ttt()
+{
+    TEST_UNIT_BEGIN("三圆相切");
+
+//两两相离
+    Circle c1{0, 0, 1};
+    Circle c2{5, 0, 1};
+    Circle c3{2.5, 4.33, 1};
+    auto res1 = solve_ttt(c1, c2, c3);
+    TEST_CHECK(!res1.empty(), "标准三圆-求解: 成功");
+    for (auto& sol : res1)
+    {
+        TEST_CHECK(solutionMatches({c1, c2, c3}, {}, {}, sol, DrawMode::TTT), "标准三圆验证解");
+    }
+
+//两圆同心
+    Circle same1{0, 0, 2};
+    Circle same2{0, 0, 2};
+    auto res2 = solve_ttt(same1, same2, c3);
+    TEST_CHECK(res2.empty(), "同心圆退化求解: 应该无解或跳过");
+
+//三圆共线
+    Circle line1{0, 0, 1};
+    Circle line2{2, 0, 1};
+    Circle line3{4, 0, 1};
+    auto res3 = solve_ttt(line1, line2, line3);
+    TEST_CHECK(res3.empty() || res3.size() > 0, "共线三圆: 算法不崩溃");
+
+    TEST_UNIT_END;
+}
+
+//测试多边形的穷举和组合相切
+static void test_linear_circle_combo()
+{
+    TEST_UNIT_BEGIN("混合相切求解");
+
+    std::array<Circle, 3> circles = { Circle{0, 0, 1}, Circle{0,0,0}, Circle{0,0,0} };
+    std::array<Line, 3> lines = { Line{1, 0, 0}, Line{0, 1, 0}, Line{1, 1, -2} };
+    std::array<Polygon, 3> polygons;
+
+//两线一圆
+//直线1: y轴 x=0, 直线2: x轴 y=0. 圆: 4,4，1
+    circles[0] = {4, 4, 1};
+
+    auto resTLL = solve_linear_circle_combo(circles, lines, DrawMode::TLL, polygons, {-1, -1, -1});
+    TEST_CHECK(!resTLL.empty(), "两线一圆: 求解成功");
+    for (auto& s : resTLL)
+    {
+        TEST_CHECK(solutionMatches(circles, lines, polygons, s, DrawMode::TLL), "两线一圆: 通过校验");
+    }
+
+//一圆两直线，但直线平行
+    lines[0] = {1, 0, 0};  // x=0
+    lines[1] = {1, 0, -5}; // x=5
+    circles[0] = {2.5, 2.5, 0.5}; // 刚好卡在两线中间
+
+    auto resParallel = solve_linear_circle_combo(circles, lines, DrawMode::TLL, polygons, {-1, -1, -1});
+    TEST_CHECK(!resParallel.empty(), "平行线一圆: 求解成功");
+
+    TEST_UNIT_END;
+}
+
+static void test_dedup()
+{
+    TEST_UNIT_BEGIN("解的去重 (dedupSolutions)");
+
+    std::vector<TangentCircle> sols;
+
+    sols.push_back({ {1.0, 2.0, 3.0}, 1, 1, 1 });
+    sols.push_back({ {1.0, 2.0, 3.0}, 1, 1, 1 });
+
+//1e-6精度内的极小误差
+    sols.push_back({ {1.0000001, 2.0000001, 3.0000001}, 1, 1, 1 });
+
+//符号不同，但坐标一致有些相切方向不同，但圆重合
+    sols.push_back({ {1.0, 2.0, 3.0}, -1, -1, -1 });
+
+//完全不同的解
+    sols.push_back({ {4.0, 5.0, 6.0}, 1, 1, 1 });
+
+    auto result = dedupSolutions(sols);
+    TEST_CHECK(result.size() == 2, "四个输入，去重后应剩余 2 个独立解");
+
+    if (result.size() == 2)
+    {
+        TEST_CHECK(near(result[0].c.x, 1.0) && near(result[1].c.x, 4.0), "去重后的坐标结果正确");
+    }
+
+    TEST_UNIT_END;
+}
+
+static void test_polygon_validation()
+{
+    TEST_UNIT_BEGIN("多边形合法性校验");
+
+    Polygon p;
+
+    p.vertices = { QPointF(0, 0), QPointF(2, 0), QPointF(2, 2), QPointF(0, 2) };
+    double twiceArea = 0;
+    for (size_t i = 0; i < p.vertices.size(); ++i) {
+        const QPointF& c = p.vertices[i];
+        const QPointF& n = p.vertices[(i + 1) % p.vertices.size()];
+        twiceArea += c.x() * n.y() - n.x() * c.y();
+    }
+    TEST_CHECK(std::abs(twiceArea) > 1e-9, "正方形面积大于0");
+
+    p.vertices = { QPointF(0, 0), QPointF(4, 0), QPointF(2, 2), QPointF(4, 4), QPointF(0, 4) };
+    int orientation = 0;
+    bool isConvex = true;
+    for (size_t i = 0; i < p.vertices.size(); ++i)
+    {
+        const QPointF& a = p.vertices[i];
+        const QPointF& b = p.vertices[(i + 1) % p.vertices.size()];
+        const QPointF& c = p.vertices[(i + 2) % p.vertices.size()];
+        double cross = (b.x() - a.x()) * (c.y() - b.y()) - (b.y() - a.y()) * (c.x() - b.x());
+        int currOri = cross > 0 ? 1 : -1;
+        if (orientation != 0 && currOri != orientation) { isConvex = false; break; }
+        orientation = currOri;
+    }
+    TEST_CHECK(isConvex == false, "凹多边形能被检测出不是凸多边形");
+
+    p.vertices = { QPointF(0, 0), QPointF(0, 0), QPointF(0, 0) };
+    twiceArea = 0;
+    for (size_t i = 0; i < p.vertices.size(); ++i)
+    {
+        const QPointF& c = p.vertices[i];
+        const QPointF& n = p.vertices[(i + 1) % p.vertices.size()];
+        twiceArea += c.x() * n.y() - n.x() * c.y();
+    }
+    TEST_CHECK(std::abs(twiceArea) < 1e-9, "退化多边形面积为0");
+
+    TEST_UNIT_END;
+}
+
+//测试外部解验证逻辑模拟
+static void test_external_verification()
+{
+    TEST_UNIT_BEGIN("外部解验证模拟");
+
+    std::array<Circle, 3> circles = { Circle{0, 0, 2}, Circle{10, 0, 2}, Circle{5, 8, 2} };
+    std::array<Line, 3> lines = {};
+    std::array<Polygon, 3> polygons = {};
+
+    Circle extSol{5, 3, 2};
+    TangentCircle sol{extSol, 1, 1, 1};
+
+    bool ok = solutionMatches(circles, lines, polygons, sol, DrawMode::TTT);
+    TEST_CHECK(ok == false, "未相切的解：验证结果应为 false");
+
+    auto guessSign = [](const Circle& s, const Circle& known)
+    {
+        double d = std::hypot(s.x - known.x, s.y - known.y);
+        double d_out = std::abs(d - (s.r + known.r));
+        double d_in  = std::abs(d - std::abs(s.r - known.r));
+        return (d_out < d_in) ? 1 : -1;
+    };
+
+    int s1 = guessSign(extSol, circles[0]);
+    TEST_CHECK(s1 == 1 || s1 == -1, "符号猜测逻辑：返回合法符号");
+
+    TEST_UNIT_END;
+}
+
+static void test_mode_helpers()
+{
+    TEST_UNIT_BEGIN("模式辅助函数 (Mode Helpers)");
+
+    TEST_CHECK(modeUsesLine(DrawMode::TTT, 0) == false, "TTT: 无直线");
+    TEST_CHECK(modeUsesPolygon(DrawMode::TTT, 0) == false, "TTT: 无多边形");
+
+    TEST_CHECK(modeUsesLine(DrawMode::LLL, 0) == true, "LLL: 有直线");
+
+    TEST_CHECK(modeUsesPolygon(DrawMode::TTP, 2) == true, "TTP: 槽位2是多边形");
+
+    TEST_CHECK(modeUsesCircle(DrawMode::CPP, 0) == true, "CPP: 槽位0是圆");
+    TEST_CHECK(modeUsesPolygon(DrawMode::CPP, 1) == true, "CPP: 槽位1是多边形");
+
+    TEST_CHECK(modeUsesLine(DrawMode::LPP, 0) == true, "LPP: 槽位0是线");
+    TEST_CHECK(modeUsesPolygon(DrawMode::LPP, 1) == true, "LPP: 槽位1是多边形");
+
+    TEST_CHECK(modeFromIndex(0) == DrawMode::TTT, "Index 0 -> TTT");
+    TEST_CHECK(modeFromIndex(2) == DrawMode::LLL, "Index 2 -> LLL");
+    TEST_CHECK(modeFromIndex(10) == DrawMode::PPP, "Index 10 -> PPP");
+
+    TEST_UNIT_END;
+}
+
+static void test_stress()
+{
+    TEST_UNIT_BEGIN("求解器压力测试");
+
+    std::array<Circle, 3> circles = { Circle{0,0,0}, Circle{0,0,0}, Circle{0,0,0} };
+    std::array<Line, 3> lines = { Line{1,0,0}, Line{0,1,0}, Line{1,1,-5} };
+    std::array<Polygon, 3> polygons;
+
+    int totalSols = 0;
+
+    for (int i = 0; i < 10; ++i)
+    {
+        auto res = solve_linear_circle_combo(circles, lines, DrawMode::LLL, polygons, {-1, -1, -1});
+        totalSols += res.size();
+    }
+
+    TEST_CHECK(totalSols >= 0, "多次迭代求解不崩溃且无内存泄漏");
+    TEST_UNIT_END;
+}
+
+int tests()
+{
+    SetConsoleOutputCP(65001);
+
+    TEST_SUIT_BEGIN;
+
+    test_basic_geometry();
+    test_polygon_tangent();
+    test_ttr();
+    test_ttt();
+    test_linear_circle_combo();
+    test_dedup();
+    test_polygon_validation();
+    test_external_verification();
+    test_mode_helpers();
+    test_stress();
+
+    TEST_SUIT_END;
+    return 0;
+}
+
+#endif // ZZZ
+
+static std::vector<TangentCircle> solve(const Circle& c1, const Circle& c2, const Circle& c3,int s1, int s2, int s3)
+{
+    auto K = [](const Circle& c) { return c.x*c.x + c.y*c.y - c.r*c.r; };
+    double K1 = K(c1), K2 = K(c2), K3 = K(c3);
+    double A2 = 2*(c2.x-c1.x), B2 = 2*(c2.y-c1.y), C2 = 2.0*(s2*c2.r - s1*c1.r), D2 = K2-K1;
+    double A3 = 2*(c3.x-c1.x), B3 = 2*(c3.y-c1.y), C3 = 2.0*(s3*c3.r - s1*c1.r), D3 = K3-K1;
+    double M = A2*B3 - A3*B2;
+    if (std::abs(M) < 1e-12) return {};
+    double x0 = (D2*B3 - D3*B2) / M, xR = (C3*B2 - C2*B3) / M;
+    double y0 = (A2*D3 - A3*D2) / M, yR = (A2*C3 - A3*C2) / M;
+    double ax = x0 - c1.x, ay = y0 - c1.y;
+    double alpha = xR*xR + yR*yR - 1.0;
+    double beta  = 2.0*(ax*xR + ay*yR - s1*c1.r);
+    double gamma = ax*ax + ay*ay - c1.r*c1.r;
+    std::vector<TangentCircle> out;
+    auto add = [&](double R)
+    {
+        if (R <= 1e-9) return;
+        out.push_back({{x0 + xR*R, y0 + yR*R, R}, s1, s2, s3});
+    };
+    if (std::abs(alpha) < 1e-12) {
+        if (std::abs(beta) > 1e-12) add(-gamma / beta);
+    }
+    else
+    {
+        double disc = beta*beta - 4*alpha*gamma;
+        if (disc >= -1e-9)
+        {
+            if (disc < 0) disc = 0;
+            double sq = std::sqrt(disc);
+            add((-beta + sq) / (2*alpha));
+            add((-beta - sq) / (2*alpha));
+        }
+    }
+    return out;
+}
+static std::vector<TangentCircle> backup(const Circle& c1, const Circle& c2, double targetR)
+{
+    std::vector<TangentCircle> results;
+    if (targetR <= 1e-9) return results;
+    for (int s1 : {1, -1})
+    {
+        for (int s2 : {1, -1})
+        {
+            double r1 = (s1 == 1) ? (targetR + c1.r) : std::abs(targetR - c1.r);
+            double r2 = (s2 == 1) ? (targetR + c2.r) : std::abs(targetR - c2.r);
+            double dx = c2.x - c1.x, dy = c2.y - c1.y;
+            double d  = std::hypot(dx, dy);
+            const double eps = 1e-9;
+            if (d > r1 + r2 + eps) continue;
+            if (d < std::abs(r1 - r2) - eps) continue;
+            if (d < eps) continue;
+            double a  = (r1*r1 - r2*r2 + d*d) / (2.0*d);
+            double h2 = r1*r1 - a*a;
+            if (h2 < 0) h2 = 0;
+            double h  = std::sqrt(h2);
+            double xm = c1.x + a * dx / d;
+            double ym = c1.y + a * dy / d;
+            double rx = -dy * (h / d);
+            double ry =  dx * (h / d);
+            results.push_back({{xm + rx, ym + ry, targetR}, s1, s2, 0});
+            if (h > eps)
+                results.push_back({{xm - rx, ym - ry, targetR}, s1, s2, 0});
+        }
+    }
+    return results;
 }

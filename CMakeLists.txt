@@ -12,7 +12,9 @@ qt_add_executable(circle
     mainwindow.h
     mainwindow.ui
 )
-
+if(WIN32)
+    target_link_libraries(circle PRIVATE kernel32)
+endif()
 target_link_libraries(circle
     PRIVATE
         Qt::Core

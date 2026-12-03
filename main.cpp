@@ -9,8 +9,7 @@ int main(int argc, char *argv[])
 {
     QApplication a(argc, argv);
 #ifdef ZZZ
-    tests();
-    return 0;
+    return tests();
 #endif
     MainWindow w;
     w.show();

@@ -4,6 +4,7 @@
 #include <QPointF>
 #include <QString>
 #include <QPainter>
+#include <QLineF>
 #include <array>
 #include <cmath>
 #include <vector>
@@ -21,10 +22,18 @@ class QComboBox;
 class QStackedWidget;
 class QSpinBox;
 class VertexEditor;
+class QLabel;
+class MainWindow;
 
 struct Circle
 {
     double x = 0, y = 0, r = 1;
+    double area() const;
+    double perimeter() const;
+    double power() const
+    {
+        return x * x + y * y - r * r;
+    }
 };
 
 struct Line
@@ -35,6 +44,8 @@ struct Line
 struct Polygon
 {
     std::vector<QPointF> vertices;
+    double area() const;
+    double perimeter() const;
 };
 
 struct TangentCircle
@@ -47,6 +58,17 @@ struct TangentCircle
 enum class DrawMode
 {
     TTT, TTR, LLL, TLL, TTL,TTP, LLP, TLP, CPP, LPP, PPP
+};
+
+struct SceneData
+{
+    Circle c1;
+    Circle c2;
+    Circle c3;
+    std::vector<TangentCircle> solutions;
+    DrawMode mode;
+    std::array<Line, 3> lines;
+    std::array<Polygon, 3> polygons;
 };
 
 inline bool tangent(const Circle& sol, const Circle& known, int s, double eps = 1e-6)
@@ -75,16 +97,17 @@ class CanvasWidget : public QWidget
 
 public:
     explicit CanvasWidget(QWidget* parent = nullptr);
-    void setScene(const Circle& c1, const Circle& c2, const Circle& c3, const std::vector<TangentCircle>& sols,
-                  DrawMode mode, const std::array<Line, 3>& lines = {}, const std::array<Polygon, 3>& polygons = {});
+    void scene(const SceneData& data);
+    void setKnownCircles(const std::array<Circle, 3>& circles);
+    void setPolygons(const std::array<Polygon, 3>& polygons);
     void renderScene(QPainter* p) const;
 
     void resetView();
     double zoom() const { return m_zoom; }
     QPointF pan() const { return m_pan; }
     void setView(double zoom, const QPointF& pan);
-    void setSelectedSolution(int index);
-    bool removeSolutionAt(int index);
+    void setSelected(int index);
+    bool remove(int index);
 
 signals:
     void hoverInfoChanged(const QString& text);
@@ -109,11 +132,13 @@ private:
     QPointF worldToScreen(const QPointF& point) const;
     QPointF screenToWorld(const QPointF& point) const;
     QString hoverInfo(const QPointF& screenPoint) const;
+    void drawGrid(QPainter* p, const QRectF& view) const;
+    void drawEntities(QPainter* p, const QRectF& view) const;
     DrawMode m_mode = DrawMode::TTT;
     double  m_zoom = 1.0;
     QPointF m_pan{0, 0};
     bool    m_dragging = false;
-    int     m_selectedSolution = -1;
+    int     selSol = -1;
     QPoint  m_lastMousePos;
 };
 
@@ -125,25 +150,35 @@ public:
 
 private slots:
     void onSolve();
-    void onExportSvg();
-    void onExportCsv();
-    void onVerifyExternal();
-    void onModeChanged(int index);
-    void onDeleteSelectedSolution();
-
+    void Svg();
+    void Csv();
+    void onVerify();
+    void onMode(int index);
+    void onDelete();
+    void onCircle(double value);
+    void onPolygonSide(int count);
+    void onPolygonVertex(double value);
+    void onTable(int currentRow, int currentColumn, int previousRow, int previousColumn);
+    void onCanvasHover(const QString& text);
+    void onLine(double value);
 private:
+    friend class VertexEditor;
     void buildUi();
     Circle readCircle(int index) const;
     Line readLine(int index) const;
     bool readPolygon(int slot, Polygon& polygon, QString& error) const;
     bool readPolygons(std::array<Polygon, 3>& polygons, DrawMode mode, QString& error) const;
+    void updateCircle(int index);
+    void updatePolygon(int slot);
     void fillTable(const std::vector<TangentCircle>& sols, DrawMode mode, const std::array<Polygon, 3>& polygons);
 
-    QDoubleSpinBox* inputs[3][3];
+    QDoubleSpinBox* inputs[3][3] = {};
+    QLabel* circleMeasurements[3] = {};
     QDoubleSpinBox* lineInputs[3][4];
     QStackedWidget* entityEditors[3];
-    QSpinBox* polygonSideCounts[3];
+    QSpinBox* polygonSide[3];
     VertexEditor* polygonEditors[3] = {};
+    QLabel* polygonVertices[3] = {};
     QDoubleSpinBox* extX;
     QDoubleSpinBox* extY;
     QDoubleSpinBox* extR;
